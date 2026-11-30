@@ -308,8 +308,8 @@ export class SecurityEngine {
 
       // 2. Dependency Vulnerability Checks
       const allDeps = {
-        ...(pkg.dependencies || {}),
-        ...(pkg.devDependencies || {}),
+        ...pkg.dependencies,
+        ...pkg.devDependencies,
       };
 
       for (const [dep, version] of Object.entries(allDeps)) {

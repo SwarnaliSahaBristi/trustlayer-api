@@ -102,7 +102,7 @@ export class GithubController {
     const githubUser = await this.githubService.getGithubUser(accessToken);
 
     // 3. Encrypt and save connection in database
-    const connectionResult = await this.githubService.saveGitHubConnection(
+    await this.githubService.saveGitHubConnection(
       targetUserId,
       githubUser,
       accessToken,
