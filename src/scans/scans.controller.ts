@@ -38,6 +38,13 @@ export class ScansController {
     return this.scansService.triggerScan(userId, repositoryId);
   }
 
+  @Get('queue/metrics')
+  @ApiOperation({ summary: 'Monitor real-time BullMQ background scan queue metrics' })
+  @ApiResponse({ status: 200, description: 'Queue metrics (waiting, active, failed counts)' })
+  async getQueueMetrics() {
+    return this.scansService.getQueueMetrics();
+  }
+
   @Get('recent')
   @ApiOperation({ summary: 'Get recent security scans across all repositories' })
   @ApiResponse({ status: 200, description: 'List of recent scans' })

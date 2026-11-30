@@ -47,7 +47,21 @@ export class ScansService {
       );
     }
 
-    // Check for active pending/running scan
+    // 🛡️ Concurrent scan limits per user (Maximum 2 concurrent running/pending scans)
+    const userActiveScansCount = await this.prisma.scan.count({
+      where: {
+        userId,
+        status: { in: ['PENDING', 'RUNNING'] },
+      },
+    });
+
+    if (userActiveScansCount >= 2) {
+      throw new BadRequestException(
+        'Concurrent scan limit reached. You can run maximum 2 scans simultaneously. Please wait for an active scan to complete.',
+      );
+    }
+
+    // Check for active pending/running scan on this specific repository (Duplicate scan prevention)
     const activeScan = await this.prisma.scan.findFirst({
       where: {
         repositoryId,
@@ -441,6 +455,32 @@ export class ScansService {
       message: 'Fix verification & rescan initiated',
       scan: triggerResult.scan,
       previousOpenCount: previousOpenFindings.length,
+    };
+  }
+
+  /**
+   * 9. Queue Monitoring Metrics:
+   * Returns real-time counts of waiting, active, completed, and failed jobs in BullMQ
+   */
+  async getQueueMetrics() {
+    const [waiting, active, completed, failed, delayed] = await Promise.all([
+      this.scanQueue.getWaitingCount(),
+      this.scanQueue.getActiveCount(),
+      this.scanQueue.getCompletedCount(),
+      this.scanQueue.getFailedCount(),
+      this.scanQueue.getDelayedCount(),
+    ]);
+
+    return {
+      queueName: 'scan-queue',
+      counts: {
+        waiting,
+        active,
+        completed,
+        failed,
+        delayed,
+      },
+      timestamp: new Date().toISOString(),
     };
   }
 }

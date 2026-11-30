@@ -95,6 +95,9 @@ async function bootstrap() {
   // 📊 Structured Request & Performance Logging
   app.useGlobalInterceptors(new LoggingInterceptor());
 
+  // 🛑 Graceful Shutdown Hooks (Allows BullMQ workers to finish active jobs on SIGTERM/SIGINT)
+  app.enableShutdownHooks();
+
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
 }
