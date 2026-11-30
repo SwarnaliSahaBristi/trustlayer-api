@@ -44,6 +44,15 @@ export class RepositoriesService {
     );
 
     if (!response.ok) {
+      // 🔒 GitHub OAuth Revocation Handling: If user revoked GitHub permissions or token expired
+      if (response.status === 401 || response.status === 403) {
+        await this.prisma.gitHubConnection.deleteMany({
+          where: { userId },
+        });
+        throw new BadRequestException(
+          'GitHub access token was revoked or expired. Please reconnect your GitHub account.',
+        );
+      }
       throw new BadRequestException('Failed to fetch repositories from GitHub');
     }
 

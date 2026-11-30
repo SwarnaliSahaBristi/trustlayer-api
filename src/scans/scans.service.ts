@@ -154,7 +154,15 @@ export class ScansService {
 
     try {
       // Step A: Fetch full file tree from GitHub API
-      const files = await this.fetchRepositoryFiles(repository.fullName, accessToken);
+      const allFiles = await this.fetchRepositoryFiles(repository.fullName, accessToken);
+      
+      // 🛡️ Repository Archive / File Limit Defense (Zip Bomb & Resource Protection)
+      const MAX_FILES = 5000;
+      const files = allFiles.slice(0, MAX_FILES);
+      if (allFiles.length > MAX_FILES) {
+        this.logger.warn(`Repository ${repository.fullName} exceeded ${MAX_FILES} files limit. Truncated for safety.`);
+      }
+
       if (updateProgress) await updateProgress(40);
 
       // Step B: Content fetcher closure with error-handling and caching
