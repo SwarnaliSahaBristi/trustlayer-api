@@ -483,4 +483,38 @@ export class ScansService {
       timestamp: new Date().toISOString(),
     };
   }
+
+  /**
+   * 10. Data Retention & Scan History Cleanup:
+   * Deletes all completed/failed scans for a repository (or older than specified days)
+   */
+  async cleanupRepositoryScanHistory(userId: string, repositoryId: string, olderThanDays?: number) {
+    const repo = await this.prisma.repository.findFirst({
+      where: { id: repositoryId, userId },
+    });
+
+    if (!repo) {
+      throw new NotFoundException('Repository not found');
+    }
+
+    const whereClause: any = {
+      repositoryId,
+      userId,
+      status: { in: ['COMPLETED', 'FAILED'] },
+    };
+
+    if (olderThanDays && olderThanDays > 0) {
+      const cutoffDate = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000);
+      whereClause.createdAt = { lt: cutoffDate };
+    }
+
+    const deleteResult = await this.prisma.scan.deleteMany({
+      where: whereClause,
+    });
+
+    return {
+      message: `Cleaned up ${deleteResult.count} past scan records for ${repo.name}`,
+      deletedCount: deleteResult.count,
+    };
+  }
 }

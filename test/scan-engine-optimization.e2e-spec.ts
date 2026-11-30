@@ -30,6 +30,7 @@ describe('BullMQ Queue & Scan Engine Optimization (Unit Test)', () => {
       },
       scan: {
         findFirst: jest.fn().mockResolvedValue(null), // no active scan
+        count: jest.fn().mockResolvedValue(0), // no concurrent scans running
         create: jest.fn().mockResolvedValue({
           id: 'scan_123',
           repositoryId: 'repo_1',
