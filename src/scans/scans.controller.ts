@@ -7,20 +7,30 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+  ApiParam,
+  ApiBody,
+} from '@nestjs/swagger';
 import { ScansService } from './scans.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { GetUser } from '../auth/decorators/get-user.decorator';
 
+@ApiTags('Scans & Findings')
+@ApiBearerAuth('JWT-auth')
 @Controller('scans')
 @UseGuards(JwtAuthGuard)
 export class ScansController {
   constructor(private readonly scansService: ScansService) {}
 
-  /**
-   * POST /scans/:repositoryId
-   * Trigger a new scan for a repository
-   */
   @Post(':repositoryId')
+  @ApiOperation({ summary: 'Trigger a new asynchronous security scan for a repository' })
+  @ApiParam({ name: 'repositoryId', description: 'Repository ID to scan' })
+  @ApiResponse({ status: 201, description: 'Scan triggered and queued successfully' })
+  @ApiResponse({ status: 404, description: 'Repository not found' })
   async triggerScan(
     @GetUser('id') userId: string,
     @Param('repositoryId') repositoryId: string,
@@ -28,20 +38,18 @@ export class ScansController {
     return this.scansService.triggerScan(userId, repositoryId);
   }
 
-  /**
-   * GET /scans/recent
-   * View recent scans across all repositories
-   */
   @Get('recent')
+  @ApiOperation({ summary: 'Get recent security scans across all repositories' })
+  @ApiResponse({ status: 200, description: 'List of recent scans' })
   async getRecentScans(@GetUser('id') userId: string) {
     return this.scansService.getRecentScans(userId);
   }
 
-  /**
-   * GET /scans/:scanId
-   * Get real-time status, risk score, and deep findings of a scan
-   */
   @Get(':scanId')
+  @ApiOperation({ summary: 'Get real-time scan status, risk score, and detected findings' })
+  @ApiParam({ name: 'scanId', description: 'Scan ID' })
+  @ApiResponse({ status: 200, description: 'Scan status and findings details' })
+  @ApiResponse({ status: 404, description: 'Scan not found' })
   async getScanById(
     @GetUser('id') userId: string,
     @Param('scanId') scanId: string,
@@ -49,11 +57,11 @@ export class ScansController {
     return this.scansService.getScanById(userId, scanId);
   }
 
-  /**
-   * GET /scans/repository/:repositoryId
-   * Get all past scans for a specific repository
-   */
   @Get('repository/:repositoryId')
+  @ApiOperation({ summary: 'Get all past scan history for a specific repository' })
+  @ApiParam({ name: 'repositoryId', description: 'Repository ID' })
+  @ApiResponse({ status: 200, description: 'Repository scan history' })
+  @ApiResponse({ status: 404, description: 'Repository not found' })
   async getScansByRepository(
     @GetUser('id') userId: string,
     @Param('repositoryId') repositoryId: string,
@@ -61,11 +69,20 @@ export class ScansController {
     return this.scansService.getScansByRepository(userId, repositoryId);
   }
 
-  /**
-   * PATCH /scans/findings/:findingId/status
-   * Mark a finding as RESOLVED or IGNORED
-   */
   @Patch('findings/:findingId/status')
+  @ApiOperation({ summary: 'Update finding status (e.g. mark as RESOLVED or IGNORED)' })
+  @ApiParam({ name: 'findingId', description: 'Finding ID' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['OPEN', 'RESOLVED', 'IGNORED'] },
+      },
+      required: ['status'],
+    },
+  })
+  @ApiResponse({ status: 200, description: 'Finding status updated' })
+  @ApiResponse({ status: 404, description: 'Finding not found' })
   async updateFindingStatus(
     @GetUser('id') userId: string,
     @Param('findingId') findingId: string,
@@ -74,11 +91,11 @@ export class ScansController {
     return this.scansService.updateFindingStatus(userId, findingId, status);
   }
 
-  /**
-   * POST /scans/findings/:findingId/ai-explain
-   * Generate or re-generate AI explanation and suggestions for a specific finding
-   */
   @Post('findings/:findingId/ai-explain')
+  @ApiOperation({ summary: 'Generate on-demand AI explanation and suggestions for a finding' })
+  @ApiParam({ name: 'findingId', description: 'Finding ID' })
+  @ApiResponse({ status: 200, description: 'AI explanation generated successfully' })
+  @ApiResponse({ status: 404, description: 'Finding not found' })
   async explainFinding(
     @GetUser('id') userId: string,
     @Param('findingId') findingId: string,
@@ -86,11 +103,11 @@ export class ScansController {
     return this.scansService.explainFindingOnDemand(userId, findingId);
   }
 
-  /**
-   * POST /scans/repository/:repositoryId/rescan
-   * Fix verification & rescan repository
-   */
   @Post('repository/:repositoryId/rescan')
+  @ApiOperation({ summary: 'Trigger fix verification and rescan for a repository' })
+  @ApiParam({ name: 'repositoryId', description: 'Repository ID' })
+  @ApiResponse({ status: 201, description: 'Rescan initiated' })
+  @ApiResponse({ status: 404, description: 'Repository not found' })
   async rescanRepository(
     @GetUser('id') userId: string,
     @Param('repositoryId') repositoryId: string,

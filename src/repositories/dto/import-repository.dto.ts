@@ -1,23 +1,45 @@
-import { IsNotEmpty, IsString, IsBoolean, IsOptional } from 'class-validator';
+import { IsBoolean, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class ImportRepositoryDto {
-  @IsNotEmpty()
+  @ApiProperty({
+    example: '123456789',
+    description: 'Unique GitHub repository ID',
+  })
   @IsString()
+  @IsNotEmpty()
   githubId: string;
 
-  @IsNotEmpty()
+  @ApiProperty({
+    example: 'trustlayer-core',
+    description: 'Repository name',
+  })
   @IsString()
+  @IsNotEmpty()
   name: string;
 
-  @IsNotEmpty()
+  @ApiProperty({
+    example: 'SwarnaliSahaBristi/trustlayer-core',
+    description: 'Full repository name including owner/organization',
+  })
   @IsString()
+  @IsNotEmpty()
   fullName: string;
 
-  @IsNotEmpty()
+  @ApiProperty({
+    example: 'https://github.com/SwarnaliSahaBristi/trustlayer-core',
+    description: 'Public or private repository web URL',
+  })
   @IsString()
+  @IsNotEmpty()
   url: string;
 
-  @IsOptional()
+  @ApiPropertyOptional({
+    example: false,
+    description: 'Whether repository is private on GitHub',
+    default: false,
+  })
   @IsBoolean()
+  @IsOptional()
   private?: boolean;
 }

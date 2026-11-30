@@ -11,6 +11,13 @@ import {
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { randomBytes, timingSafeEqual } from 'crypto';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+  ApiQuery,
+} from '@nestjs/swagger';
 import { GithubService } from './github.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { GetUser } from '../auth/decorators/get-user.decorator';
@@ -24,17 +31,17 @@ const STATE_COOKIE_OPTIONS = {
   path: '/',
 };
 
+@ApiTags('GitHub Integration')
 @Controller('github')
 export class GithubController {
   constructor(private readonly githubService: GithubService) {}
 
-  /**
-   * 1. Initiates GitHub OAuth connect flow.
-   * Protected by JwtAuthGuard so we ensure only logged-in TrustLayer users can connect.
-   * Saves both state and current user's ID in signed/secure cookies.
-   */
   @Get('connect')
   @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Initiate GitHub OAuth connect flow' })
+  @ApiResponse({ status: 302, description: 'Redirects to GitHub authorization page' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
   connect(@GetUser('id') userId: string, @Res() res: Response) {
     const state = randomBytes(32).toString('hex');
 
@@ -44,13 +51,14 @@ export class GithubController {
     return res.redirect(this.githubService.getAuthorizationUrl(state));
   }
 
-  /**
-   * 2. GitHub OAuth callback.
-   * Validates state and retrieves target user ID from secure cookie.
-   * Exchanges code for accessToken and stores in GitHubConnection table.
-   * Never returns access_token in HTTP response body or URL.
-   */
   @Get('callback')
+  @ApiOperation({ summary: 'Handle GitHub OAuth callback and exchange token' })
+  @ApiQuery({ name: 'code', required: false, description: 'OAuth exchange code' })
+  @ApiQuery({ name: 'state', required: false, description: 'CSRF state token' })
+  @ApiQuery({ name: 'error', required: false, description: 'OAuth error if any' })
+  @ApiResponse({ status: 200, description: 'GitHub successfully connected' })
+  @ApiResponse({ status: 400, description: 'Invalid callback parameters or state' })
+  @ApiResponse({ status: 401, description: 'OAuth state mismatch' })
   async callback(
     @Query('code') code: string,
     @Query('state') state: string,
@@ -90,42 +98,35 @@ export class GithubController {
     // 1. Exchange code for access token (server-side only)
     const accessToken = await this.githubService.exchangeCode(code);
 
-    // 2. Fetch GitHub user profile
+    // 2. Fetch authenticated GitHub profile
     const githubUser = await this.githubService.getGithubUser(accessToken);
 
-    // 3. Link GitHubConnection to TrustLayer User and store token safely in database
-    const connection = await this.githubService.saveGitHubConnection(
+    // 3. Encrypt and save connection in database
+    const connectionResult = await this.githubService.saveGitHubConnection(
       targetUserId,
       githubUser,
       accessToken,
     );
 
-    // 4. Return safe payload (ACCESS TOKEN IS NOT EXPOSED TO BROWSER)
-    return res.status(200).json({
-      message: 'GitHub account linked successfully to TrustLayer',
-      connection: {
-        connected: connection.connected,
-        githubUserId: connection.githubUserId,
-        githubLogin: connection.githubLogin,
-        avatarUrl: connection.avatarUrl,
-      },
-    });
+    const frontendUrl =
+      process.env.FRONTEND_URL || 'http://localhost:5173/dashboard';
+    return res.redirect(`${frontendUrl}?github_connected=true`);
   }
 
-  /**
-   * 3. Check current user's GitHub connection status.
-   */
   @Get('status')
   @UseGuards(JwtAuthGuard)
-  async getStatus(@GetUser('id') userId: string) {
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Check GitHub connection status for current user' })
+  @ApiResponse({ status: 200, description: 'Current GitHub connection status' })
+  async getConnectionStatus(@GetUser('id') userId: string) {
     return this.githubService.getConnectionStatus(userId);
   }
 
-  /**
-   * 4. Disconnect GitHub account.
-   */
   @Post('disconnect')
   @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Disconnect connected GitHub account' })
+  @ApiResponse({ status: 200, description: 'GitHub disconnected successfully' })
   async disconnect(@GetUser('id') userId: string) {
     return this.githubService.disconnect(userId);
   }
