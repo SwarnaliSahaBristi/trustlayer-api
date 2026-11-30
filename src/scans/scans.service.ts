@@ -47,7 +47,21 @@ export class ScansService {
       );
     }
 
-    // Check for active pending/running scan
+    // 🛡️ Concurrent scan limits per user (Maximum 2 concurrent running/pending scans)
+    const userActiveScansCount = await this.prisma.scan.count({
+      where: {
+        userId,
+        status: { in: ['PENDING', 'RUNNING'] },
+      },
+    });
+
+    if (userActiveScansCount >= 2) {
+      throw new BadRequestException(
+        'Concurrent scan limit reached. You can run maximum 2 scans simultaneously. Please wait for an active scan to complete.',
+      );
+    }
+
+    // Check for active pending/running scan on this specific repository (Duplicate scan prevention)
     const activeScan = await this.prisma.scan.findFirst({
       where: {
         repositoryId,
@@ -154,7 +168,15 @@ export class ScansService {
 
     try {
       // Step A: Fetch full file tree from GitHub API
-      const files = await this.fetchRepositoryFiles(repository.fullName, accessToken);
+      const allFiles = await this.fetchRepositoryFiles(repository.fullName, accessToken);
+      
+      // 🛡️ Repository Archive / File Limit Defense (Zip Bomb & Resource Protection)
+      const MAX_FILES = 5000;
+      const files = allFiles.slice(0, MAX_FILES);
+      if (allFiles.length > MAX_FILES) {
+        this.logger.warn(`Repository ${repository.fullName} exceeded ${MAX_FILES} files limit. Truncated for safety.`);
+      }
+
       if (updateProgress) await updateProgress(40);
 
       // Step B: Content fetcher closure with error-handling and caching
@@ -433,6 +455,66 @@ export class ScansService {
       message: 'Fix verification & rescan initiated',
       scan: triggerResult.scan,
       previousOpenCount: previousOpenFindings.length,
+    };
+  }
+
+  /**
+   * 9. Queue Monitoring Metrics:
+   * Returns real-time counts of waiting, active, completed, and failed jobs in BullMQ
+   */
+  async getQueueMetrics() {
+    const [waiting, active, completed, failed, delayed] = await Promise.all([
+      this.scanQueue.getWaitingCount(),
+      this.scanQueue.getActiveCount(),
+      this.scanQueue.getCompletedCount(),
+      this.scanQueue.getFailedCount(),
+      this.scanQueue.getDelayedCount(),
+    ]);
+
+    return {
+      queueName: 'scan-queue',
+      counts: {
+        waiting,
+        active,
+        completed,
+        failed,
+        delayed,
+      },
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * 10. Data Retention & Scan History Cleanup:
+   * Deletes all completed/failed scans for a repository (or older than specified days)
+   */
+  async cleanupRepositoryScanHistory(userId: string, repositoryId: string, olderThanDays?: number) {
+    const repo = await this.prisma.repository.findFirst({
+      where: { id: repositoryId, userId },
+    });
+
+    if (!repo) {
+      throw new NotFoundException('Repository not found');
+    }
+
+    const whereClause: any = {
+      repositoryId,
+      userId,
+      status: { in: ['COMPLETED', 'FAILED'] },
+    };
+
+    if (olderThanDays && olderThanDays > 0) {
+      const cutoffDate = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000);
+      whereClause.createdAt = { lt: cutoffDate };
+    }
+
+    const deleteResult = await this.prisma.scan.deleteMany({
+      where: whereClause,
+    });
+
+    return {
+      message: `Cleaned up ${deleteResult.count} past scan records for ${repo.name}`,
+      deletedCount: deleteResult.count,
     };
   }
 }

@@ -1,10 +1,12 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -36,6 +38,13 @@ export class ScansController {
     @Param('repositoryId') repositoryId: string,
   ) {
     return this.scansService.triggerScan(userId, repositoryId);
+  }
+
+  @Get('queue/metrics')
+  @ApiOperation({ summary: 'Monitor real-time BullMQ background scan queue metrics' })
+  @ApiResponse({ status: 200, description: 'Queue metrics (waiting, active, failed counts)' })
+  async getQueueMetrics() {
+    return this.scansService.getQueueMetrics();
   }
 
   @Get('recent')
@@ -113,5 +122,22 @@ export class ScansController {
     @Param('repositoryId') repositoryId: string,
   ) {
     return this.scansService.rescanRepository(userId, repositoryId);
+  }
+
+  @Delete('repository/:repositoryId/history')
+  @ApiOperation({ summary: 'Cleanup past scan history and findings for a repository' })
+  @ApiParam({ name: 'repositoryId', description: 'Repository ID' })
+  @ApiResponse({ status: 200, description: 'History cleaned up successfully' })
+  @ApiResponse({ status: 404, description: 'Repository not found' })
+  async cleanupRepositoryScanHistory(
+    @GetUser('id') userId: string,
+    @Param('repositoryId') repositoryId: string,
+    @Query('days') days?: string,
+  ) {
+    return this.scansService.cleanupRepositoryScanHistory(
+      userId,
+      repositoryId,
+      days ? parseInt(days, 10) : undefined,
+    );
   }
 }

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -15,7 +16,6 @@ import {
   ApiOperation,
   ApiResponse,
   ApiBearerAuth,
-  ApiCookieAuth,
 } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
@@ -123,6 +123,21 @@ export class AuthController {
     return {
       user,
     };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete('account')
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Delete user account and all personal security data permanently' })
+  @ApiResponse({ status: 200, description: 'Account permanently deleted' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  async deleteAccount(
+    @GetUser('id') userId: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.deleteAccount(userId);
+    this.clearRefreshTokenCookie(res);
+    return result;
   }
 
   private setRefreshTokenCookie(res: Response, token: string) {

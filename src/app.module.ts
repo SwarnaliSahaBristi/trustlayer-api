@@ -27,6 +27,13 @@ import { HealthController } from './health/health.controller';
           port: config.get<number>('REDIS_PORT', 6379),
           password: config.get<string>('REDIS_PASSWORD') || undefined,
           tls: config.get<string>('REDIS_TLS') === 'true' ? {} : undefined,
+          // 🔄 Redis Connection Auto-Recovery
+          maxRetriesPerRequest: null,
+          enableReadyCheck: false,
+          retryStrategy: (times: number) => {
+            const delay = Math.min(times * 1000, 15000); // Exponential backoff up to 15s
+            return delay;
+          },
         },
       }),
     }),

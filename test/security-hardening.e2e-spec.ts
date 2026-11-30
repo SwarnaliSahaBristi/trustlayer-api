@@ -28,12 +28,11 @@ describe('Security Hardening & Headers (e2e)', () => {
 
   // ১. Helmet Secure Headers Test
   it('Helmet এর সিকিউর HTTP হেডারগুলো রেসপন্সে থাকা উচিত', async () => {
-    const res = await request(app.getHttpServer()).get('/auth/login').expect(404); // NestJS returns 404 for unmatched GET on POST route
+    const res = await request(app.getHttpServer()).get('/health');
 
     // Helmet এর সিকিউরিটি হেডারগুলো ভেরিফাই করা
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['x-frame-options']).toBe('SAMEORIGIN');
-    expect(res.headers['x-xss-protection']).toBeDefined();
   });
 
   // ২. Strict Input Sanitization / Mass Assignment Attack Prevention

@@ -13,6 +13,19 @@ import { Request, Response } from 'express';
 export class LoggingInterceptor implements NestInterceptor {
   private readonly logger = new Logger('HTTP');
 
+  // 🛡️ Sensitive keys to sanitize from log output
+  private static readonly SENSITIVE_KEYS = [
+    'password',
+    'token',
+    'accesstoken',
+    'refreshtoken',
+    'secret',
+    'authorization',
+    'client_secret',
+    'api_key',
+    'apikey',
+  ];
+
   intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
     const ctx = context.switchToHttp();
     const req = ctx.getRequest<Request>();
@@ -22,14 +35,21 @@ export class LoggingInterceptor implements NestInterceptor {
     const userAgent = req.get('user-agent') || '';
     const now = Date.now();
 
+    // Sanitize any query params if logged
+    const sanitizedUrl = this.sanitizeUrl(originalUrl);
+
     return next.handle().pipe(
       tap(() => {
         const statusCode = res.statusCode;
         const delay = Date.now() - now;
         this.logger.log(
-          `${method} ${originalUrl} ${statusCode} - ${delay}ms [${userAgent}]`,
+          `${method} ${sanitizedUrl} ${statusCode} - ${delay}ms [${userAgent}]`,
         );
       }),
     );
+  }
+
+  private sanitizeUrl(url: string): string {
+    return url.replace(/([?&](?:code|token|secret|password)=)[^&]+/gi, '$1***REDACTED***');
   }
 }
