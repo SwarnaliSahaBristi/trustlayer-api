@@ -12,6 +12,7 @@ import { RepositoriesModule } from './repositories/repositories.module';
 import { ScansModule } from './scans/scans.module';
 import { AiModule } from './ai/ai.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { HealthController } from './health/health.controller';
 
 @Module({
   imports: [
@@ -45,7 +46,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
     AiModule,
     DashboardModule,
   ],
-  controllers: [AppController],
+  controllers: [AppController, HealthController],
   providers: [
     AppService,
     {
