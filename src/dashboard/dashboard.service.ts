@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { calculateProjectSafetyScore } from '../scans/security-scoring.util';
 
 @Injectable()
 export class DashboardService {
@@ -33,8 +34,13 @@ export class DashboardService {
       },
       select: {
         id: true,
+        title: true,
+        description: true,
         severity: true,
         status: true,
+        filePath: true,
+        lineNumber: true,
+        codeSnippet: true,
         createdAt: true,
       },
     });
@@ -115,15 +121,20 @@ export class DashboardService {
       },
     });
 
+    const projectSafetyScore = calculateProjectSafetyScore(findings);
+
     return {
       metrics: {
         totalRepositories,
         totalScans,
         averageRiskScore,
+        overallSafetyScore: projectSafetyScore.overallSafetyScore,
+        overallGrade: projectSafetyScore.overallGrade,
         totalFindings: findings.length,
         openFindings: findingsStatusCount.OPEN,
         resolvedFindings: findingsStatusCount.RESOLVED,
       },
+      projectSafetyScore,
       severityBreakdown: findingsSeverityCount,
       statusBreakdown: findingsStatusCount,
       scansStatusBreakdown: scansByStatus.reduce((acc, curr) => {

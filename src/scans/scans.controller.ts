@@ -54,8 +54,40 @@ export class ScansController {
     return this.scansService.getRecentScans(userId);
   }
 
+  @Get('repository/:repositoryId/readiness-report')
+  @ApiOperation({
+    summary: 'Generate Pre-production Readiness Report from latest repository scan',
+    description:
+      'Returns deployment verdict (READY, READY_WITH_WARNINGS, BLOCKED), domain safety scores, and blocker/medium/low risk buckets.',
+  })
+  @ApiParam({ name: 'repositoryId', description: 'Repository ID' })
+  @ApiResponse({ status: 200, description: 'Pre-production Readiness Report generated' })
+  @ApiResponse({ status: 404, description: 'Repository or scan not found' })
+  async getRepositoryReadinessReport(
+    @GetUser('id') userId: string,
+    @Param('repositoryId') repositoryId: string,
+  ) {
+    return this.scansService.getRepositoryReadinessReport(userId, repositoryId);
+  }
+
+  @Get(':scanId/readiness-report')
+  @ApiOperation({
+    summary: 'Generate Pre-production Readiness Report for a specific scan',
+    description:
+      'Evaluates Critical/High deployment blockers, Medium/Low risks, Project Safety Score breakdown, and Markdown summary.',
+  })
+  @ApiParam({ name: 'scanId', description: 'Scan ID' })
+  @ApiResponse({ status: 200, description: 'Pre-production Readiness Report generated' })
+  @ApiResponse({ status: 404, description: 'Scan not found' })
+  async getReadinessReport(
+    @GetUser('id') userId: string,
+    @Param('scanId') scanId: string,
+  ) {
+    return this.scansService.getReadinessReport(userId, scanId);
+  }
+
   @Get(':scanId')
-  @ApiOperation({ summary: 'Get real-time scan status, risk score, and detected findings' })
+  @ApiOperation({ summary: 'Get real-time scan status, Project Safety Score, and detected findings' })
   @ApiParam({ name: 'scanId', description: 'Scan ID' })
   @ApiResponse({ status: 200, description: 'Scan status and findings details' })
   @ApiResponse({ status: 404, description: 'Scan not found' })

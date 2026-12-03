@@ -10,6 +10,13 @@ import { AiService } from '../ai/ai.service';
 import { EncryptionService } from '../common/encryption.service';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
+import {
+  buildPreProductionReadinessReport,
+  calculateAggregateRiskScore,
+  calculateProjectSafetyScore,
+  classifyFindingDomain,
+  PreProductionReadinessReport,
+} from './security-scoring.util';
 
 @Injectable()
 export class ScansService {
@@ -259,13 +266,15 @@ export class ScansService {
       this.logger.log(
         `Scan ${scanId} completed. Risk Score: ${riskScore}, Findings count: ${findings.length}`,
       );
-    } catch (error: any) {
-      this.logger.error(`Scan ${scanId} failed: ${error.message}`, error.stack);
+    } catch (error: unknown) {
+      const errorMsg = error instanceof Error ? error.message : 'An error occurred during scan execution';
+      const errorStack = error instanceof Error ? error.stack : undefined;
+      this.logger.error(`Scan ${scanId} failed: ${errorMsg}`, errorStack);
       await this.prisma.scan.update({
         where: { id: scanId },
         data: {
           status: 'FAILED',
-          errorMessage: error.message || 'An error occurred during scan execution',
+          errorMessage: errorMsg,
           completedAt: new Date(),
         },
       });
@@ -292,31 +301,25 @@ export class ScansService {
 
     if (!res.ok) return [];
 
-    const data = await res.json();
-    return (data.tree || [])
-      .filter((item: any) => item.type === 'blob')
-      .map((item: any) => ({ path: item.path, sha: item.sha }));
+    const data = (await res.json()) as {
+      tree?: Array<{ type?: string; path?: string; sha?: string }>;
+    };
+    return (data.tree ?? [])
+      .filter((item): item is { type: string; path: string; sha: string } =>
+        item.type === 'blob' && typeof item.path === 'string' && typeof item.sha === 'string',
+      )
+      .map((item) => ({ path: item.path, sha: item.sha }));
   }
 
   /**
    * Calculate Risk Score (0 = Secure, 100 = Highly Insecure)
    */
   private calculateRiskScore(findings: Array<{ severity: string }>): number {
-    if (findings.length === 0) return 0;
-
-    let score = 0;
-    for (const f of findings) {
-      if (f.severity === 'CRITICAL') score += 35;
-      else if (f.severity === 'HIGH') score += 20;
-      else if (f.severity === 'MEDIUM') score += 10;
-      else if (f.severity === 'LOW') score += 5;
-    }
-
-    return Math.min(score, 100);
+    return calculateAggregateRiskScore(findings);
   }
 
   /**
-   * 3. Get single scan status and all findings
+   * 3. Get single scan status, Project Safety Score breakdown, and enriched findings
    */
   async getScanById(userId: string, scanId: string) {
     const scan = await this.prisma.scan.findFirst({
@@ -335,7 +338,89 @@ export class ScansService {
       throw new NotFoundException('Scan not found');
     }
 
-    return scan;
+    const safetyScore = calculateProjectSafetyScore(scan.findings);
+    const enrichedFindings = scan.findings.map((finding) => ({
+      ...finding,
+      domain: classifyFindingDomain(finding),
+      seniorBreakdown: this.aiService.buildSeniorBreakdownSync(finding),
+    }));
+
+    return {
+      ...scan,
+      findings: enrichedFindings,
+      safetyScore,
+    };
+  }
+
+  /**
+   * 3b. Generate Pre-production Readiness Report for a specific scan
+   */
+  async getReadinessReport(
+    userId: string,
+    scanId: string,
+  ): Promise<PreProductionReadinessReport> {
+    const scan = await this.prisma.scan.findFirst({
+      where: { id: scanId, userId },
+      include: {
+        repository: {
+          select: { id: true, name: true, fullName: true },
+        },
+        findings: {
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+
+    if (!scan) {
+      throw new NotFoundException('Scan not found');
+    }
+
+    return buildPreProductionReadinessReport({
+      scanId: scan.id,
+      scanStatus: scan.status,
+      repository: scan.repository,
+      findings: scan.findings,
+      aiService: this.aiService,
+    });
+  }
+
+  /**
+   * 3c. Generate Pre-production Readiness Report using the latest scan for a repository
+   */
+  async getRepositoryReadinessReport(
+    userId: string,
+    repositoryId: string,
+  ): Promise<PreProductionReadinessReport> {
+    const repo = await this.prisma.repository.findFirst({
+      where: { id: repositoryId, userId },
+      select: { id: true, name: true, fullName: true },
+    });
+
+    if (!repo) {
+      throw new NotFoundException('Repository not found');
+    }
+
+    const latestScan = await this.prisma.scan.findFirst({
+      where: { repositoryId, userId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        findings: {
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+
+    if (!latestScan) {
+      throw new NotFoundException('No scans found for this repository. Trigger a scan first.');
+    }
+
+    return buildPreProductionReadinessReport({
+      scanId: latestScan.id,
+      scanStatus: latestScan.status,
+      repository: repo,
+      findings: latestScan.findings,
+      aiService: this.aiService,
+    });
   }
 
   /**
@@ -422,13 +507,19 @@ export class ScansService {
 
     const aiResult = await this.aiService.explainFinding(finding);
 
-    return this.prisma.finding.update({
+    const updated = await this.prisma.finding.update({
       where: { id: findingId },
       data: {
         aiExplanation: aiResult.explanation,
         aiSuggestion: aiResult.suggestion,
       },
     });
+
+    return {
+      ...updated,
+      domain: classifyFindingDomain(updated),
+      seniorBreakdown: aiResult.seniorBreakdown,
+    };
   }
 
   /**
@@ -497,19 +588,18 @@ export class ScansService {
       throw new NotFoundException('Repository not found');
     }
 
-    const whereClause: any = {
-      repositoryId,
-      userId,
-      status: { in: ['COMPLETED', 'FAILED'] },
-    };
-
-    if (olderThanDays && olderThanDays > 0) {
-      const cutoffDate = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000);
-      whereClause.createdAt = { lt: cutoffDate };
-    }
+    const cutoffDate =
+      olderThanDays && olderThanDays > 0
+        ? new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000)
+        : undefined;
 
     const deleteResult = await this.prisma.scan.deleteMany({
-      where: whereClause,
+      where: {
+        repositoryId,
+        userId,
+        status: { in: ['COMPLETED', 'FAILED'] },
+        ...(cutoffDate ? { createdAt: { lt: cutoffDate } } : {}),
+      },
     });
 
     return {
