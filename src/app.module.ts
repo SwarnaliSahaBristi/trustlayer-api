@@ -13,11 +13,13 @@ import { ScansModule } from './scans/scans.module';
 import { AiModule } from './ai/ai.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { HealthController } from './health/health.controller';
+import { validateEnv } from './common/env.validation';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      validate: validateEnv,
     }),
     BullModule.forRootAsync({
       inject: [ConfigService],

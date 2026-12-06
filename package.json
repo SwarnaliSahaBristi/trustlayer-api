@@ -13,6 +13,8 @@
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
+    "start:worker": "node dist/worker",
+    "db:verify-backup": "npx ts-node scripts/verify-backup.ts",
     "lint": "oxlint src/ test/",
     "test": "jest",
     "test:watch": "jest --watch",
