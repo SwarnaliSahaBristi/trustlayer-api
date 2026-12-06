@@ -118,6 +118,11 @@ jobs:
           tags: trustlayer-api:latest
 
       - name: Trigger Production Deploy Hook (Render / Railway / Custom)
-        if: ${{ secrets.PRODUCTION_DEPLOY_WEBHOOK != '' }}
+        env:
+          PRODUCTION_DEPLOY_WEBHOOK: ${{ secrets.PRODUCTION_DEPLOY_WEBHOOK }}
         run: |
-          curl -fsSL -X POST "${{ secrets.PRODUCTION_DEPLOY_WEBHOOK }}"
+          if [ -n "$PRODUCTION_DEPLOY_WEBHOOK" ]; then
+            curl -fsSL -X POST "$PRODUCTION_DEPLOY_WEBHOOK"
+          else
+            echo "Skipping deploy webhook (PRODUCTION_DEPLOY_WEBHOOK secret not configured)"
+          fi
