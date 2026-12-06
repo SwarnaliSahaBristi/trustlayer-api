@@ -45,6 +45,12 @@ lerna-debug.log*
 .env.production.local
 .env.local
 
+# Security keys, certificates & database backup dumps
+*.pem
+*.key
+*.dump
+id_rsa
+
 # temp directory
 .temp
 .tmp
