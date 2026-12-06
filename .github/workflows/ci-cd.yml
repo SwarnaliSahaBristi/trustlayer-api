@@ -75,6 +75,9 @@ jobs:
       JWT_ACCESS_SECRET: ci-test-access-secret-minimum-32-chars-long
       JWT_REFRESH_SECRET: ci-test-refresh-secret-minimum-32-chars-long
       ENCRYPTION_KEY: ci-test-encryption-key-minimum-32-chars-long
+      GITHUB_CLIENT_ID: ci_test_github_client_id
+      GITHUB_CLIENT_SECRET: ci_test_github_client_secret
+      GITHUB_CALLBACK_URL: http://localhost:3000/api/v1/github/callback
 
     steps:
       - name: Checkout code
